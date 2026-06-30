@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>PA Form Automator</title>
+<style>
+  body { font-family: sans-serif; max-width: 600px; margin: 50px auto; }
+  input, button { display: block; margin: 10px 0; padding: 8px; width: 100%; }
+  button { background: #2563eb; color: white; border: none; cursor: pointer; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+  pre { background: #f3f4f6; padding: 10px; overflow-x: auto; white-space: pre-wrap; }
+  #result { margin-top: 20px; }
+  .error { color: #dc2626; background: #fef2f2; padding: 10px; border-radius: 4px; }
+  .stat { display: inline-block; background: #ecfdf5; color: #047857; padding: 4px 10px; border-radius: 4px; margin-right: 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <h2>Prior Authorization Form Automator</h2>
+
+  <label>Patient Chart PDF:</label>
+  <input type="file" id="chart" accept="application/pdf" />
+
+  <label>Blank Insurer Form PDF:</label>
+  <input type="file" id="form" accept="application/pdf" />
+
+  <button id="processBtn" onclick="process()">Process</button>
+
+  <div id="result"></div>
+
+<script>
+async function process() {
+  const chart = document.getElementById('chart').files[0];
+  const form = document.getElementById('form').files[0];
+  const resultDiv = document.getElementById('result');
+  const btn = document.getElementById('processBtn');
+
+  if (!chart || !form) {
+    resultDiv.innerHTML = '<div class="error">Please select both a chart PDF and a form PDF.</div>';
+    return;
+  }
+  if (chart.type !== 'application/pdf' || form.type !== 'application/pdf') {
+    resultDiv.innerHTML = '<div class="error">Both files must be PDFs.</div>';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerText = 'Processing...';
+  resultDiv.innerHTML = '';
+
+  const fd = new FormData();
+  fd.append('chart', chart);
+  fd.append('form', form);
+
+  try {
+    const res = await fetch('/process', { method: 'POST', body: fd });
+    const data = await res.json();
+
+    if (!res.ok) {
+      resultDiv.innerHTML = `<div class="error">Error: ${data.detail || 'Unknown error'}</div>`;
+      return;
+    }
+
+    resultDiv.innerHTML = `
+      <div class="stat">${data.fields_filled_count} fields filled</div>
+      <div class="stat" style="background:#fef3c7;color:#92400e;">${data.fields_unmatched_count} need review</div>
+      <h3>Extracted Data</h3>
+      <pre>${JSON.stringify(data.extracted_data, null, 2)}</pre>
+      <h3>Unmatched Fields</h3>
+      <pre>${JSON.stringify(data.unmatched_fields, null, 2)}</pre>
+      <a href="${data.download_url}" target="_blank">
+        <button>Download Filled PDF</button>
+      </a>
+    `;
+  } catch (err) {
+    resultDiv.innerHTML = `<div class="error">Request failed: ${err.message}. Is the server running?</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerText = 'Process';
+  }
+}
+</script>
+</body>
+</html>
